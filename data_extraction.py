@@ -2,25 +2,36 @@ import demoparser2
 from demoparser2 import DemoParser
 import pandas as pd
 
-demo_path = "spirit-vs-3dmax-m1-nuke.dem"
-parser = demoparser2.DemoParser(demo_path)
+def load_demo(demo_path):
+    return demoparser2.DemoParser(demo_path)
 
-event_names = parser.list_game_events()
+def get_rounds(parser):
+    events = parser.list_game_events()
+    round_count = len(parser.parse_event("round_freeze_end"))
+    round_starts = parser.parse_event("round_freeze_end")
+    round_ends = parser.parse_event("round_officially_ended").drop_duplicates(subset="tick", keep="first")
 
-kills_df = parser.parse_event("player_death")
+    rounds = []
+    for round in range(1, round_count + 1):
+        print(round)
+        rounds.append({
+            "round": round,
+            "round_start": int(round_starts.iloc[round - 1]["tick"]),
+            "round_end": int(round_ends.iloc[round - 1]["tick"]),
+            "winning_team": None
+        })
 
-print(kills_df.columns)
+    round_ended_ticks = []
+    for round in rounds:
+        round_ended_ticks.append(round["round_end"])
 
-shiro_kills = kills_df[kills_df['attacker_name'] == 'SH1R0']
-shiro_flash_assisted_kills = shiro_kills[shiro_kills['assistedflash'] == True]
+    winner_rounds = parser.parse_ticks(["CCSGameRulesProxy.CCSGameRules.m_iRoundEndWinnerTeam"], ticks=round_ended_ticks)["CCSGameRulesProxy.CCSGameRules.m_iRoundEndWinnerTeam"].unique()[1]
+    print(winner_rounds)
 
-donk_kills = kills_df[kills_df['attacker_name'] == 'donk']
-donk_flash_assisted_kills = donk_kills[donk_kills['assistedflash'] == True]
-print(donk_kills['dmg_armor'])
-donk_damage_per_kill = sum(donk_kills[donk_kills['dmg_health']])
-print(len(donk_kills))
-print(len(donk_flash_assisted_kills))
-print(donk_damage_per_kill)
-print("------------------------------")
-print(len(shiro_kills))
-print(len(shiro_flash_assisted_kills))
+    for round in rounds:
+        round["winning_team"] = parser.parse_ticks(["CCSGameRulesProxy.CCSGameRules.m_iRoundEndWinnerTeam"], ticks=[round["round_end"]])["CCSGameRulesProxy.CCSGameRules.m_iRoundEndWinnerTeam"]
+    return rounds
+
+print(get_rounds(load_demo("spirit-vs-3dmax-m1-nuke.dem")))
+
+#"spirit-vs-3dmax-m1-nuke.dem"
